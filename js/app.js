@@ -221,21 +221,49 @@ function setupSplashDismissal() {
 
   if (!splash || !enterBtn) return;
 
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  let raised = false;
+
   const raiseCurtain = () => {
-    // Trigger curtain lift animation
+    if (raised) return;
+    raised = true;
+
+    // Trigger the curtain-parting sequence (content dims, drapes part, valance lifts)
     splash.classList.add("curtain-up");
+    document.body.classList.add("stage-reveal");
 
     // Enable scrolling on stage
     document.body.classList.remove("splash-active");
 
-    // Once curtain animation finishes, hide overlay
-    splash.addEventListener(
-      "transitionend",
+    // Remove the overlay once the drapes have fully cleared the stage
+    const finish = () => {
+      splash.style.display = "none";
+      splash.setAttribute("aria-hidden", "true");
+    };
+    const rightPanel = splash.querySelector(".curtain-right");
+    let done = false;
+    const onEnd = (e) => {
+      if (done || e.target !== rightPanel || e.propertyName !== "transform")
+        return;
+      done = true;
+      finish();
+    };
+    splash.addEventListener("transitionend", onEnd);
+    // Safety net in case transitionend never fires
+    setTimeout(
       () => {
-        splash.style.display = "none";
+        if (!done) {
+          done = true;
+          finish();
+        }
       },
-      { once: true },
+      reduceMotion ? 700 : 2600,
     );
+
+    // Clear stage-entrance animation classes once they've played
+    setTimeout(() => document.body.classList.remove("stage-reveal"), 3200);
   };
 
   enterBtn.addEventListener("click", raiseCurtain);
