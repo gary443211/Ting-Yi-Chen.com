@@ -11,6 +11,13 @@ const FALLBACK_DATA = {
     tagline: "GRAND OPERA HOUSE & CONSERVATOIRE DE MUSIQUE",
     button_text: "✦ RAISE THE CURTAIN / 揭幕入席 ✦",
   },
+  bgm: {
+    enabled: true,
+    title: "Opera Hall Prelude",
+    src: "/assets/audio/bgm.mp3",
+    volume: 0.35,
+    autoplay_on_enter: true,
+  },
   bio: {
     name: "陳亭儀 Ting-Yi Chen",
     fach: "Lirico-Spinto Soprano 抒情戲劇女高音",
@@ -174,7 +181,12 @@ async function initApp() {
   renderContact(siteData.contact);
 
   // Setup interactions
-  setupSplashDismissal();
+  const bgmController = setupBackgroundMusic(siteData.bgm);
+  setupSplashDismissal(() => {
+    if (bgmController && bgmController.shouldAutoplayOnEnter()) {
+      bgmController.play();
+    }
+  });
   setupNavigation();
   setupEmailCopy(siteData.contact.email);
   setupAdminShortcut();
@@ -215,7 +227,7 @@ function renderSplashScreen(splash) {
 /**
  * Setup Theatrical Curtain Rise (Slide Up & Reveal the Stage)
  */
-function setupSplashDismissal() {
+function setupSplashDismissal(onCurtainRaise) {
   const splash = document.getElementById("splash-screen");
   const enterBtn = document.getElementById("splash-enter-btn");
 
@@ -229,6 +241,10 @@ function setupSplashDismissal() {
   const raiseCurtain = () => {
     if (raised) return;
     raised = true;
+
+    if (typeof onCurtainRaise === "function") {
+      onCurtainRaise();
+    }
 
     // Trigger the curtain-parting sequence (content dims, drapes part, valance lifts)
     splash.classList.add("curtain-up");
@@ -596,6 +612,269 @@ function setupAdminShortcut() {
       }
     });
   }
+}
+
+/**
+ * 10. Grand Opera House Background Music Controller
+ * - Supports custom MP3/OGG/M4A uploaded via Decap CMS or placed in assets/audio/
+ * - Smooth fade-in on curtain raise & fade-out on pause
+ * - Automatically falls back to a warm Web Audio classical prelude if no audio file is present yet
+ * - Auto-pauses when user interacts with embedded YouTube aria videos
+ */
+function setupBackgroundMusic(bgmConfig) {
+  const playerEl = document.getElementById("bgm-player");
+  const audioEl = document.getElementById("bgm-audio");
+  const toggleBtn = document.getElementById("bgm-toggle-btn");
+  const titleEl = document.getElementById("bgm-title");
+  const statusEl = document.getElementById("bgm-status");
+  const volumeSlider = document.getElementById("bgm-volume");
+
+  if (!playerEl || !audioEl || !toggleBtn) return null;
+
+  const config = Object.assign(
+    {
+      enabled: true,
+      title: "Opera Hall Prelude",
+      src: "",
+      volume: 0.35,
+      autoplay_on_enter: true,
+    },
+    bgmConfig || {},
+  );
+
+  if (config.enabled === false) {
+    playerEl.classList.add("is-hidden");
+    return null;
+  }
+
+  let targetVolume = Math.min(1, Math.max(0, Number(config.volume) || 0.35));
+  let isPlaying = false;
+  let useSynthFallback = !config.src;
+  let fadeRaf = null;
+
+  if (titleEl && config.title) {
+    titleEl.textContent = config.title;
+  }
+  if (volumeSlider) {
+    volumeSlider.value = String(targetVolume);
+  }
+
+  // Resolve audio URL safely for both root domains and GitHub Pages subpaths
+  if (config.src) {
+    const resolvedSrc =
+      config.src.startsWith("/") && !config.src.startsWith("//")
+        ? "." + config.src
+        : config.src;
+    audioEl.src = resolvedSrc;
+    audioEl.volume = 0;
+    audioEl.addEventListener("error", () => {
+      useSynthFallback = true;
+    });
+  }
+
+  // --- Warm Classical Opera-Hall Prelude (Web Audio API Fallback) ---
+  let audioCtx = null;
+  let masterGain = null;
+  let synthTimer = null;
+  let chordIndex = 0;
+
+  // Romantic D Major -> B Minor -> G Major7 -> A7sus4 progression (Hz)
+  const CHORDS = [
+    [146.83, 220.0, 293.66, 369.99, 440.0], // D major
+    [123.47, 185.0, 246.94, 293.66, 369.99], // Bm7
+    [196.0, 246.94, 293.66, 369.99, 493.88], // Gmaj7
+    [110.0, 220.0, 293.66, 329.63, 440.0], // A7sus4
+  ];
+
+  function playSynthChord(freqs, ctx, destination) {
+    const now = ctx.currentTime;
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const noteGain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+
+      // Gentle warm tone: sine for bass/pad, soft triangle for upper arpeggio
+      osc.type = idx < 2 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(idx < 2 ? 480 : 920, now);
+
+      const onset = now + idx * 0.28;
+      const peak = idx < 2 ? 0.09 : 0.045;
+      noteGain.gain.setValueAtTime(0.0001, onset);
+      noteGain.gain.exponentialRampToValueAtTime(peak, onset + 0.9);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, onset + 4.4);
+
+      osc.connect(filter);
+      filter.connect(noteGain);
+      noteGain.connect(destination);
+
+      osc.start(onset);
+      osc.stop(onset + 4.5);
+    });
+  }
+
+  function startSynth() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return false;
+
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      masterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+
+    const now = audioCtx.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(
+      Math.max(0.0001, masterGain.gain.value),
+      now,
+    );
+    masterGain.gain.linearRampToValueAtTime(
+      Math.max(0.0001, targetVolume),
+      now + 1.4,
+    );
+
+    if (synthTimer) clearInterval(synthTimer);
+    playSynthChord(CHORDS[chordIndex % CHORDS.length], audioCtx, masterGain);
+    chordIndex++;
+    synthTimer = setInterval(() => {
+      if (!isPlaying || !audioCtx) return;
+      playSynthChord(CHORDS[chordIndex % CHORDS.length], audioCtx, masterGain);
+      chordIndex++;
+    }, 4200);
+
+    return true;
+  }
+
+  function stopSynth() {
+    if (synthTimer) {
+      clearInterval(synthTimer);
+      synthTimer = null;
+    }
+    if (audioCtx && masterGain) {
+      const now = audioCtx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+      masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.4);
+    }
+  }
+
+  // --- HTML5 Audio Fade Helper ---
+  function fadeHtmlAudio(toVolume, durationMs, onComplete) {
+    if (fadeRaf) cancelAnimationFrame(fadeRaf);
+    const startVolume = audioEl.volume;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      audioEl.volume = Math.min(
+        1,
+        Math.max(0, startVolume + (toVolume - startVolume) * progress),
+      );
+      if (progress < 1) {
+        fadeRaf = requestAnimationFrame(step);
+      } else {
+        fadeRaf = null;
+        if (typeof onComplete === "function") onComplete();
+      }
+    };
+    fadeRaf = requestAnimationFrame(step);
+  }
+
+  function updateUI(playing) {
+    isPlaying = playing;
+    playerEl.classList.toggle("is-playing", playing);
+    toggleBtn.setAttribute("aria-pressed", String(playing));
+    toggleBtn.setAttribute(
+      "aria-label",
+      playing ? "暫停背景音樂" : "播放背景音樂",
+    );
+    if (statusEl) {
+      statusEl.textContent = playing ? "Now Playing" : "Paused";
+    }
+  }
+
+  async function play() {
+    if (isPlaying) return;
+    if (!useSynthFallback && audioEl.src) {
+      try {
+        audioEl.volume = 0;
+        await audioEl.play();
+        updateUI(true);
+        fadeHtmlAudio(targetVolume, 1400);
+        return;
+      } catch (err) {
+        // Fallback to built-in classical prelude if audio file is missing or unsupported
+        console.info("Audio file unavailable, playing built-in prelude:", err);
+        useSynthFallback = true;
+      }
+    }
+
+    if (startSynth()) {
+      updateUI(true);
+    }
+  }
+
+  function pause() {
+    if (!isPlaying) return;
+    updateUI(false);
+    if (useSynthFallback) {
+      stopSynth();
+    } else {
+      fadeHtmlAudio(0, 350, () => {
+        audioEl.pause();
+      });
+    }
+  }
+
+  toggleBtn.addEventListener("click", () => {
+    if (isPlaying) {
+      pause();
+    } else {
+      play();
+    }
+  });
+
+  if (volumeSlider) {
+    volumeSlider.addEventListener("input", (e) => {
+      targetVolume = Math.min(1, Math.max(0, parseFloat(e.target.value) || 0));
+      if (!isPlaying) return;
+      if (useSynthFallback && audioCtx && masterGain) {
+        masterGain.gain.setTargetAtTime(
+          Math.max(0.0001, targetVolume),
+          audioCtx.currentTime,
+          0.05,
+        );
+      } else {
+        audioEl.volume = targetVolume;
+      }
+    });
+  }
+
+  // Auto-pause BGM when user clicks into an embedded YouTube video in #media
+  window.addEventListener("blur", () => {
+    const active = document.activeElement;
+    if (
+      isPlaying &&
+      active &&
+      active.tagName === "IFRAME" &&
+      active.closest("#media")
+    ) {
+      pause();
+    }
+  });
+
+  return {
+    play,
+    pause,
+    shouldAutoplayOnEnter: () => config.autoplay_on_enter !== false,
+  };
 }
 
 /**

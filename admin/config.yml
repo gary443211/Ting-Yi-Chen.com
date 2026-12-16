@@ -54,6 +54,49 @@ collections:
                   required: false,
                 }
 
+          # 1.5 劇院背景音樂設定
+          - label: "劇院背景音樂 (Background Music)"
+            name: "bgm"
+            widget: "object"
+            required: false
+            fields:
+              - {
+                  label: "啟用背景音樂播放器 (Enable BGM)",
+                  name: "enabled",
+                  widget: "boolean",
+                  default: true,
+                }
+              - {
+                  label: "曲目名稱 (Track Title)",
+                  name: "title",
+                  widget: "string",
+                  default: "Opera Hall Prelude",
+                }
+              - {
+                  label: "音樂檔案 (MP3 / OGG / M4A，留空將使用內建古典前奏)",
+                  name: "src",
+                  widget: "file",
+                  media_folder: "/assets/audio",
+                  public_folder: "/assets/audio",
+                  required: false,
+                }
+              - {
+                  label: "預設音量 (Volume: 0.0 ~ 1.0)",
+                  name: "volume",
+                  widget: "number",
+                  value_type: "float",
+                  min: 0,
+                  max: 1,
+                  step: 0.05,
+                  default: 0.35,
+                }
+              - {
+                  label: "揭幕時自動淡入播放 (Autoplay on Curtain Rise)",
+                  name: "autoplay_on_enter",
+                  widget: "boolean",
+                  default: true,
+                }
+
           # 2. Act I: 聲樂家自述與教席
           - label: "Act I: 聲樂家與教席自述 (Vocal Artist & Pedagogy)"
             name: "bio"

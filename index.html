@@ -354,6 +354,55 @@
       </div>
     </footer>
 
+    <!-- =====================================================================
+       9. FLOATING OPERA HOUSE BACKGROUND MUSIC CONTROLLER (劇院背景音樂)
+       ===================================================================== -->
+    <audio id="bgm-audio" loop preload="metadata"></audio>
+    <div
+      id="bgm-player"
+      class="bgm-player"
+      role="region"
+      aria-label="背景音樂控制 (Background Music)"
+    >
+      <button
+        id="bgm-toggle-btn"
+        class="bgm-toggle-btn"
+        type="button"
+        aria-label="播放背景音樂"
+        aria-pressed="false"
+        title="開啟 / 暫停背景音樂"
+      >
+        <span class="bgm-icon-paused" aria-hidden="true">
+          <i class="fa-solid fa-music"></i>
+        </span>
+        <span class="bgm-eq" aria-hidden="true">
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+        </span>
+      </button>
+
+      <div class="bgm-details">
+        <span id="bgm-title" class="bgm-title">Opera Hall Prelude</span>
+        <span id="bgm-status" class="bgm-status">Paused</span>
+      </div>
+
+      <div class="bgm-volume-wrap" aria-label="音量調整">
+        <i class="fa-solid fa-volume-low bgm-vol-icon" aria-hidden="true"></i>
+        <input
+          id="bgm-volume"
+          class="bgm-volume-slider"
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value="0.35"
+          aria-label="背景音樂音量"
+        />
+      </div>
+    </div>
+
     <!-- App Script -->
     <script src="js/app.js"></script>
   </body>

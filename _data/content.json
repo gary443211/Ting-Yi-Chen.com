@@ -6,6 +6,13 @@
     "button_text": "✦ RAISE THE CURTAIN / 揭幕入席 ✦",
     "share_image": "/assets/images/ting.jpg"
   },
+  "bgm": {
+    "enabled": true,
+    "title": "Opera Hall Prelude",
+    "src": "/assets/audio/bgm.mp3",
+    "volume": 0.35,
+    "autoplay_on_enter": true
+  },
   "bio": {
     "name": "陳亭屹 Ting-Yi Chen",
     "fach": "男中音 baritone",
